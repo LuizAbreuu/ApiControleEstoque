@@ -17,3 +17,6 @@ export const createProductSchema = z.object({
 
 export type CreateProductFormValues = z.input<typeof createProductSchema>;
 export type CreateProductInput = z.output<typeof createProductSchema>;
+
+/** A API devolve a unidade como texto (ex.: "UN"); o formulário trabalha com o código numérico. */
+export const unitMeasureCodes: Record<string, number> = { UN: 1, KG: 2, L: 3, CX: 4, PC: 5 };

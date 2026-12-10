@@ -1,0 +1,20 @@
+# Evita copiar artefatos de build do Windows para dentro da imagem Linux
+# (obj/project.assets.json com caminhos do Windows quebra o build no container).
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/*.user
+**/TestResults/
+
+# Frontend tem Dockerfile próprio
+frontend/
+
+# Nunca enviar segredos/controle de versão para o contexto de build
+.env
+.env.*
+.git/
+.gitignore
+.config/
+*.md
+Insomnia_StockManager.json

@@ -1,17 +1,17 @@
-using System.Security.Claims;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using StockManager.Application.DTOs;
 using StockManager.Application.DTOs.Stock;
 using StockManager.Application.UseCases.Stock.Commands.StockEntry;
 using StockManager.Application.UseCases.Stock.Commands.StockOutput;
+using StockManager.Application.UseCases.Stock.Queries.GetStockMovements;
 
 namespace StockManager.API.Controllers;
 
-[ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public class StockController : ControllerBase
+public class StockController : ApiControllerBase
 {
     private readonly IMediator _mediator;
 
@@ -21,32 +21,26 @@ public class StockController : ControllerBase
     }
 
     [HttpPost("entry")]
-    public async Task<IActionResult> Entry([FromBody] StockEntryDto request)
+    public async Task<IActionResult> Entry([FromBody] StockEntryDto request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
-        var result = await _mediator.Send(new StockEntryCommand(request, userId));
-        
-        if (!result.IsSuccess)
-            return BadRequest(new { Error = result.Error, Code = result.ErrorCode });
-
-        return Ok(new { Message = "Entrada registrada com sucesso." });
+        var result = await _mediator.Send(new StockEntryCommand(request, CurrentUserId), cancellationToken);
+        return result.IsSuccess ? Ok(new { Message = "Entrada registrada com sucesso." }) : Failure(result);
     }
 
     [HttpPost("output")]
-    public async Task<IActionResult> Output([FromBody] StockOutputDto request)
+    public async Task<IActionResult> Output([FromBody] StockOutputDto request, CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId();
-        var result = await _mediator.Send(new StockOutputCommand(request, userId));
-
-        if (!result.IsSuccess)
-            return BadRequest(new { Error = result.Error, Code = result.ErrorCode });
-
-        return Ok(new { Message = "Saída registrada com sucesso." });
+        var result = await _mediator.Send(new StockOutputCommand(request, CurrentUserId), cancellationToken);
+        return result.IsSuccess ? Ok(new { Message = "Saída registrada com sucesso." }) : Failure(result);
     }
 
-    private Guid GetCurrentUserId()
+    /// <summary>
+    /// Histórico de movimentações (mais recentes primeiro), opcionalmente filtrado por produto.
+    /// </summary>
+    [HttpGet("movements")]
+    public async Task<IActionResult> GetMovements([FromQuery] PaginationQueryDto query, [FromQuery] Guid? productId, CancellationToken cancellationToken)
     {
-        var userIdStr = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        return Guid.TryParse(userIdStr, out var userId) ? userId : Guid.Empty;
+        var result = await _mediator.Send(new GetStockMovementsQuery(query, productId), cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result);
     }
 }

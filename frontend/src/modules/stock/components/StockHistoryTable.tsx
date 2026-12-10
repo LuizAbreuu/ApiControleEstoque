@@ -64,6 +64,11 @@ export function StockHistoryTable({ data, isLoading }: StockHistoryTableProps) {
         header: 'SKU',
       },
       {
+        accessorKey: 'batchNumber',
+        header: 'Lote',
+        cell: ({ row }) => row.original.batchNumber || '-',
+      },
+      {
         accessorKey: 'quantity',
         header: 'Quantidade',
         cell: ({ row }) => {
@@ -75,6 +80,11 @@ export function StockHistoryTable({ data, isLoading }: StockHistoryTableProps) {
             </span>
           );
         },
+      },
+      {
+        accessorKey: 'userName',
+        header: 'Usuário',
+        cell: ({ row }) => row.original.userName || '-',
       },
       {
         accessorKey: 'observation',

@@ -24,5 +24,6 @@
 *.log
 TestResults/
 
-# Docker
-.dockerignore
+# Next.js
+frontend/.next/
+frontend/node_modules/

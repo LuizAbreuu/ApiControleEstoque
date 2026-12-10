@@ -15,7 +15,7 @@ export const useRegisterEntry = () => {
   return useMutation({
     mutationFn: (data: StockEntryDto) => stockService.registerEntry(data),
     onSuccess: () => {
-      // Invalida a query de history (mesmo que seja mock agora, é uma boa prática deixar pronto)
+      // Atualiza o histórico de movimentações
       queryClient.invalidateQueries({ queryKey: ['stock-history'] });
       // Invalida a query de products, pois o estoque pode ter mudado
       queryClient.invalidateQueries({ queryKey: ['products'] });

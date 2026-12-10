@@ -8,5 +8,11 @@ public class ProductBatch : BaseEntity
     public DateTime ExpirationDate { get; set; }
     public DateTime EntryDate { get; set; }
 
+    /// <summary>
+    /// Token de concorrência otimista: impede que duas movimentações simultâneas
+    /// sobrescrevam a quantidade do mesmo lote.
+    /// </summary>
+    public byte[]? RowVersion { get; set; }
+
     public Product? Product { get; set; }
 }

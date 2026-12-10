@@ -31,7 +31,7 @@ export default function LoginPage() {
     try {
       setError('');
       const response = await authService.login(data);
-      login(response.token, response.user);
+      login(response.token, response.refreshToken, response.user);
       router.push('/dashboard');
     } catch (err: unknown) {
       console.error(err);

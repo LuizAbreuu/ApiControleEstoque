@@ -28,7 +28,10 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             .HasMaxLength(50);
 
         builder.HasIndex(x => x.Sku).IsUnique();
-        builder.HasIndex(x => x.Barcode).IsUnique();
+        // Código de barras é opcional: a unicidade só vale quando ele estiver preenchido.
+        builder.HasIndex(x => x.Barcode)
+            .IsUnique()
+            .HasFilter("[Barcode] IS NOT NULL AND [Barcode] <> ''");
 
         builder.HasOne(x => x.Category)
             .WithMany()

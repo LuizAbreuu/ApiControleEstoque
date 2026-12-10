@@ -27,42 +27,30 @@ public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand,
     public async Task<Result<ProductDto>> Handle(CreateProductCommand request, CancellationToken cancellationToken)
     {
         var category = await _categoryRepository.GetByIdAsync(request.Dto.CategoryId, cancellationToken);
-        if (category == null)
+        if (category == null || !category.Active)
             return Result<ProductDto>.Failure("Categoria não encontrada.", "NOT_FOUND");
 
-        if (await _productRepository.ExistsBySkuOrBarcodeAsync(request.Dto.Sku, request.Dto.Barcode, cancellationToken))
+        var sku = request.Dto.Sku.Trim();
+        var barcode = request.Dto.Barcode?.Trim() ?? string.Empty;
+
+        if (await _productRepository.ExistsBySkuOrBarcodeAsync(sku, barcode, null, cancellationToken))
             return Result<ProductDto>.Failure("Já existe um produto com o mesmo SKU ou Código de Barras.", "CONFLICT");
 
         var product = new Product
         {
-            Name = request.Dto.Name,
-            Description = request.Dto.Description,
+            Name = request.Dto.Name.Trim(),
+            Description = request.Dto.Description?.Trim() ?? string.Empty,
             Price = request.Dto.Price,
-            Sku = request.Dto.Sku,
-            Barcode = request.Dto.Barcode,
+            Sku = sku,
+            Barcode = barcode,
             MinimumStock = request.Dto.MinimumStock,
             UnitMeasure = (UnitMeasure)request.Dto.UnitMeasure,
             CategoryId = request.Dto.CategoryId
         };
 
-        await _productRepository.AddAsync(product);
-        await _unitOfWork.CommitAsync();
+        await _productRepository.AddAsync(product, cancellationToken);
+        await _unitOfWork.CommitAsync(cancellationToken);
 
-        var dto = new ProductDto
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Description = product.Description,
-            Price = product.Price,
-            Sku = product.Sku,
-            Barcode = product.Barcode,
-            MinimumStock = product.MinimumStock,
-            UnitMeasure = product.UnitMeasure.ToString(),
-            CategoryId = product.CategoryId,
-            CategoryName = category.Name,
-            CurrentStock = 0 // Initial stock is 0
-        };
-
-        return Result<ProductDto>.Success(dto);
+        return Result<ProductDto>.Success(ProductMapper.ToDto(product, category.Name, currentStock: 0));
     }
 }

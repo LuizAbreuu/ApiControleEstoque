@@ -28,49 +28,55 @@ public class StockOutputCommandHandler : IRequestHandler<StockOutputCommand, Res
 
     public async Task<Result> Handle(StockOutputCommand request, CancellationToken cancellationToken)
     {
-        var product = await _productRepository.GetByIdAsync(request.Dto.ProductId);
-        if (product == null)
+        if (request.UserId == Guid.Empty)
+            return Result.Failure("Usuário não identificado.", "UNAUTHORIZED");
+
+        var product = await _productRepository.GetByIdAsync(request.Dto.ProductId, cancellationToken);
+        if (product == null || !product.Active)
             return Result.Failure("Produto não encontrado.", "NOT_FOUND");
 
-        var availableBatches = await _productBatchRepository.GetAvailableBatchesByProductIdAsync(request.Dto.ProductId);
+        // Apenas lotes com saldo e dentro da validade, ordenados por vencimento (FEFO).
+        var availableBatches = (await _productBatchRepository
+            .GetAvailableBatchesByProductIdAsync(request.Dto.ProductId, cancellationToken))
+            .ToList();
         var totalAvailableStock = availableBatches.Sum(x => x.Quantity);
 
         if (totalAvailableStock < request.Dto.Quantity)
         {
-            return Result.Failure($"Estoque insuficiente. Quantidade solicitada: {request.Dto.Quantity}, Quantidade disponível: {totalAvailableStock}", "INSUFFICIENT_STOCK");
+            return Result.Failure(
+                $"Estoque insuficiente. Quantidade solicitada: {request.Dto.Quantity}, quantidade disponível (lotes não vencidos): {totalAvailableStock}",
+                "INSUFFICIENT_STOCK");
         }
 
-        int remainingQuantityToOutput = request.Dto.Quantity;
+        var remainingQuantityToOutput = request.Dto.Quantity;
 
         foreach (var batch in availableBatches)
         {
             if (remainingQuantityToOutput <= 0) break;
 
-            int quantityTakenFromBatch = Math.Min(batch.Quantity, remainingQuantityToOutput);
-            
+            var quantityTakenFromBatch = Math.Min(batch.Quantity, remainingQuantityToOutput);
+
             batch.Quantity -= quantityTakenFromBatch;
+            batch.UpdatedAt = DateTime.UtcNow;
+            batch.UpdatedBy = request.UserId;
             remainingQuantityToOutput -= quantityTakenFromBatch;
 
             _productBatchRepository.Update(batch);
 
-            var movement = new StockMovement
+            await _stockMovementRepository.AddAsync(new StockMovement
             {
                 ProductBatchId = batch.Id,
                 Type = MovementType.Output,
                 Quantity = quantityTakenFromBatch,
                 UserId = request.UserId,
-                Observation = request.Dto.Observation
-            };
-
-            await _stockMovementRepository.AddAsync(movement);
+                CreatedBy = request.UserId,
+                Observation = request.Dto.Observation ?? string.Empty
+            }, cancellationToken);
         }
 
-        if (remainingQuantityToOutput > 0)
-        {
-            return Result.Failure("Erro ao processar saída: os lotes disponíveis não cobriram a quantidade total solicitada.", "STOCK_ERROR");
-        }
-
-        await _unitOfWork.CommitAsync();
+        // Se outra requisição alterou algum desses lotes no meio do caminho, o RowVersion
+        // faz o SaveChanges falhar e o UnitOfWork converte em ConflictException (HTTP 409).
+        await _unitOfWork.CommitAsync(cancellationToken);
 
         return Result.Success();
     }
