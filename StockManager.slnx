@@ -4,5 +4,6 @@
   <Project Path="StockManager.CrossCutting/StockManager.CrossCutting.csproj" />
   <Project Path="StockManager.Domain/StockManager.Domain.csproj" />
   <Project Path="StockManager.Infrastructure/StockManager.Infrastructure.csproj" />
+  <Project Path="StockManager.IntegrationTests/StockManager.IntegrationTests.csproj" />
   <Project Path="StockManager.Tests/StockManager.Tests.csproj" />
 </Solution>

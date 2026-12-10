@@ -172,13 +172,22 @@ Com o sistema no ar, este roteiro cobre os fluxos principais:
 
 ## ✅ Testes automatizados
 
-Os testes unitários (xUnit + Moq + FluentAssertions) cobrem regras de estoque (FEFO, saldo insuficiente, lotes), autenticação (hash de refresh token, usuário inativo, rotação), usuários e validações.
+São dois projetos de teste:
+
+| Projeto | O que cobre | Precisa de Docker? |
+|---|---|---|
+| `StockManager.Tests` (unitários) | Regras de estoque (FEFO, saldo insuficiente, lotes), autenticação, usuários e validações, com repositórios simulados (Moq) | Não |
+| `StockManager.IntegrationTests` | A API completa (HTTP, JWT, EF Core) contra um **SQL Server real** criado pelo Testcontainers: migrations, índices únicos, soft delete, refresh token, permissões, FEFO e **concorrência** (RowVersion / 409) | Sim (Docker Desktop aberto) |
 
 ```powershell
-dotnet test
+dotnet test                                   # todos
+dotnet test StockManager.Tests                # só unitários (rápido, sem Docker)
+dotnet test StockManager.IntegrationTests     # só integração (~1 min na 1ª vez, baixa a imagem do SQL Server)
 ```
 > O projeto é **.NET 9**. Se sua máquina só tiver o runtime .NET 10, rode com roll-forward:
 > `$env:DOTNET_ROLL_FORWARD="Major"; dotnet test`, ou instale o runtime 9 (`winget install Microsoft.DotNet.AspNetCore.9`).
+
+Os testes de integração sobem um container de SQL Server temporário e o removem ao final; eles **não** usam nem alteram o banco do `docker compose`. O mesmo conjunto roda no CI (GitHub Actions) a cada PR.
 
 ---
 
