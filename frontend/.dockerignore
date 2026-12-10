@@ -1,0 +1,8 @@
+node_modules
+.next
+.env*
+!.env.example
+Dockerfile
+.dockerignore
+*.md
+use-node22.ps1

@@ -14,6 +14,9 @@ public class ProductBatchConfiguration : IEntityTypeConfiguration<ProductBatch>
             .IsRequired()
             .HasMaxLength(50);
 
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasIndex(x => new { x.ProductId, x.BatchNumber }).IsUnique();
 
         builder.HasOne(x => x.Product)

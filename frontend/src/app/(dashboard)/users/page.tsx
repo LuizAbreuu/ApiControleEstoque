@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { getApiErrorMessage } from '@/lib/api-error';
 
 export default function UsersPage() {
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
@@ -25,10 +26,8 @@ export default function UsersPage() {
   const { data, isLoading, isError } = useUsers(pagination.pageIndex + 1, pagination.pageSize);
   const createUser = useCreateUser();
   const updateUser = useUpdateUser();
-  const isUnsupported = isError;
 
   const handleOpenCreate = () => {
-    if (isUnsupported) return;
     setEditingUser(null);
     setIsModalOpen(true);
   };
@@ -52,8 +51,8 @@ export default function UsersPage() {
             toast.success('Usuário atualizado com sucesso!');
             handleCloseModal();
           },
-          onError: () => {
-            toast.error('Erro ao atualizar usuário.');
+          onError: (error) => {
+            toast.error(getApiErrorMessage(error, 'Erro ao atualizar usuário.'));
           },
         }
       );
@@ -63,8 +62,8 @@ export default function UsersPage() {
           toast.success('Usuário criado com sucesso!');
           handleCloseModal();
         },
-        onError: () => {
-          toast.error('Erro ao criar usuário.');
+        onError: (error) => {
+          toast.error(getApiErrorMessage(error, 'Erro ao criar usuário.'));
         },
       });
     }
@@ -77,15 +76,15 @@ export default function UsersPage() {
       <div className="flex items-center justify-between space-y-2">
         <h2 className="text-3xl font-bold tracking-tight">Usuários</h2>
         <div className="flex items-center space-x-2">
-          <Button onClick={handleOpenCreate} disabled={isUnsupported} title={isUnsupported ? 'Endpoint ainda não implementado na API' : undefined}>
+          <Button onClick={handleOpenCreate}>
             <Plus className="mr-2 h-4 w-4" /> Novo Usuário
           </Button>
         </div>
       </div>
 
-      {isUnsupported ? (
-        <div className="rounded-md border border-dashed bg-amber-50 p-6 text-sm text-amber-900">
-          A tela de usuários está pronta no frontend, mas a API ainda não expõe endpoints como <code>/api/users</code>.
+      {isError ? (
+        <div className="rounded-md border border-dashed bg-destructive/10 p-6 text-sm text-destructive">
+          Não foi possível carregar os usuários. Apenas administradores têm acesso a esta tela.
         </div>
       ) : (
         <UserTable
@@ -118,6 +117,7 @@ export default function UsersPage() {
                       email: editingUser.email,
                       role: editingUser.role,
                       isActive: editingUser.isActive,
+                      password: '',
                     }
                   : undefined
               }

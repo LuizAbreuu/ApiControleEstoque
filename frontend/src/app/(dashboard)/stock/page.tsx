@@ -74,7 +74,7 @@ export default function StockPage() {
             Histórico de Movimentações
           </CardTitle>
           <CardDescription>
-            Entradas e saídas funcionam via API, mas o histórico consolidado ainda não possui endpoint de consulta.
+            Últimas 50 movimentações registradas (mais recentes primeiro).
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -1,21 +1,30 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { isAxiosError } from 'axios';
+import { getApiErrorMessage } from '@/lib/api-error';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createProductSchema, CreateProductFormValues, CreateProductInput } from '../schemas/product.schema';
+import { createProductSchema, CreateProductFormValues, CreateProductInput, unitMeasureCodes } from '../schemas/product.schema';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
-import { useCreateProduct } from '../hooks/useProducts';
+import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
+import { Product } from '../types/product.types';
 import { useRouter } from 'next/navigation';
 import { useCategories } from '@/modules/categories/hooks/useCategories';
 
-export function ProductForm() {
+interface ProductFormProps {
+  /** Quando informado, o formulário entra em modo de edição. */
+  product?: Product;
+}
+
+export function ProductForm({ product }: ProductFormProps = {}) {
+  const isEditing = !!product;
   const router = useRouter();
   const createProduct = useCreateProduct();
+  const updateProduct = useUpdateProduct();
+  const isSaving = createProduct.isPending || updateProduct.isPending;
   const {
     data: categories = [],
     isLoading: isLoadingCategories,
@@ -30,16 +39,27 @@ export function ProductForm() {
     formState: { errors },
   } = useForm<CreateProductFormValues, unknown, CreateProductInput>({
     resolver: zodResolver(createProductSchema),
-    defaultValues: {
-      name: '',
-      description: '',
-      price: 0,
-      sku: '',
-      barcode: '',
-      minimumStock: 0,
-      unitMeasure: 1, // 1 = UN
-      categoryId: '',
-    },
+    defaultValues: product
+      ? {
+          name: product.name,
+          description: product.description,
+          price: product.price,
+          sku: product.sku,
+          barcode: product.barcode ?? '',
+          minimumStock: product.minimumStock,
+          unitMeasure: unitMeasureCodes[product.unitMeasure] ?? 1,
+          categoryId: product.categoryId,
+        }
+      : {
+          name: '',
+          description: '',
+          price: 0,
+          sku: '',
+          barcode: '',
+          minimumStock: 0,
+          unitMeasure: 1, // 1 = UN
+          categoryId: '',
+        },
   });
   const selectedCategoryId = watch('categoryId');
 
@@ -51,16 +71,17 @@ export function ProductForm() {
 
   const onSubmit = async (data: CreateProductInput) => {
     try {
-      await createProduct.mutateAsync(data);
-      toast.success('Produto criado com sucesso!');
+      if (product) {
+        await updateProduct.mutateAsync({ id: product.id, data });
+        toast.success('Produto atualizado com sucesso!');
+      } else {
+        await createProduct.mutateAsync(data);
+        toast.success('Produto criado com sucesso!');
+      }
       router.push('/products');
     } catch (error: unknown) {
-      const description = isAxiosError<{ error?: string }>(error)
-        ? error.response?.data?.error
-        : undefined;
-
-      toast.error('Erro ao criar produto', {
-        description: description || 'Verifique os dados e tente novamente.',
+      toast.error(isEditing ? 'Erro ao atualizar produto' : 'Erro ao criar produto', {
+        description: getApiErrorMessage(error, 'Verifique os dados e tente novamente.'),
       });
     }
   };
@@ -148,14 +169,14 @@ export function ProductForm() {
       </div>
 
       <div className="flex justify-end gap-4 pt-4 border-t">
-        <Button type="button" variant="outline" onClick={() => router.push('/products')} disabled={createProduct.isPending}>
+        <Button type="button" variant="outline" onClick={() => router.push('/products')} disabled={isSaving}>
           Cancelar
         </Button>
         <Button
           type="submit"
-          disabled={createProduct.isPending || isLoadingCategories || categories.length === 0}
+          disabled={isSaving || isLoadingCategories || categories.length === 0}
         >
-          {createProduct.isPending ? 'Salvando...' : 'Salvar Produto'}
+          {isSaving ? 'Salvando...' : isEditing ? 'Salvar Alterações' : 'Salvar Produto'}
         </Button>
       </div>
     </form>

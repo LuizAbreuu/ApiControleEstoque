@@ -2,7 +2,7 @@
 
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { userSchema, UserFormData, UserFormInput } from '../schemas/user.schema';
+import { createUserSchema, updateUserSchema, UserFormData, UserFormInput } from '../schemas/user.schema';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,15 +14,18 @@ interface UserFormProps {
 }
 
 export function UserForm({ initialData, onSubmit, isLoading }: UserFormProps) {
+  const isEditing = !!initialData;
+
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<UserFormInput, unknown, UserFormData>({
-    resolver: zodResolver(userSchema),
+    resolver: zodResolver(isEditing ? updateUserSchema : createUserSchema),
     defaultValues: initialData || {
       name: '',
       email: '',
+      password: '',
       role: 'Employee',
       isActive: true,
     },
@@ -40,6 +43,18 @@ export function UserForm({ initialData, onSubmit, isLoading }: UserFormProps) {
         <Label htmlFor="email">E-mail</Label>
         <Input id="email" type="email" placeholder="Ex: joao@empresa.com" {...register('email')} />
         {errors.email && <span className="text-sm text-destructive">{errors.email.message}</span>}
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="password">{isEditing ? 'Nova senha (opcional)' : 'Senha'}</Label>
+        <Input
+          id="password"
+          type="password"
+          autoComplete="new-password"
+          placeholder={isEditing ? 'Deixe em branco para manter a atual' : 'Mín. 8 caracteres, com maiúscula, minúscula e número'}
+          {...register('password')}
+        />
+        {errors.password && <span className="text-sm text-destructive">{errors.password.message}</span>}
       </div>
 
       <div className="space-y-2">

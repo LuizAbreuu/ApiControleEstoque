@@ -11,6 +11,8 @@ namespace StockManager.Application.Services;
 
 public class TokenService : ITokenService
 {
+    public const int MinimumSecretLength = 32;
+
     private readonly IConfiguration _configuration;
 
     public TokenService(IConfiguration configuration)
@@ -18,16 +20,35 @@ public class TokenService : ITokenService
         _configuration = configuration;
     }
 
+    /// <summary>
+    /// Lê e valida a chave de assinatura do JWT. Falha cedo se não estiver configurada,
+    /// em vez de cair silenciosamente em uma chave fixa no código.
+    /// </summary>
+    public static byte[] GetSigningKey(IConfiguration configuration)
+    {
+        var secret = configuration["Jwt:Secret"];
+
+        if (string.IsNullOrWhiteSpace(secret) || secret == "USE_ENVIRONMENT_VARIABLES" || secret.Length < MinimumSecretLength)
+        {
+            throw new InvalidOperationException(
+                $"A configuração 'Jwt:Secret' é obrigatória e deve ter pelo menos {MinimumSecretLength} caracteres. " +
+                "Defina-a pela variável de ambiente Jwt__Secret (JWT_SECRET no arquivo .env).");
+        }
+
+        return Encoding.UTF8.GetBytes(secret);
+    }
+
     public string GenerateAccessToken(User user)
     {
         var tokenHandler = new JwtSecurityTokenHandler();
-        var key = Encoding.ASCII.GetBytes(_configuration["Jwt:Secret"] ?? "chave-secreta-muito-segura-e-longa-32-bytes");
+        var key = GetSigningKey(_configuration);
 
         var tokenDescriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new Claim(ClaimTypes.Name, user.Name),
                 new Claim(ClaimTypes.Email, user.Email),
                 new Claim(ClaimTypes.Role, user.Role.ToString())
             }),
@@ -43,9 +64,12 @@ public class TokenService : ITokenService
 
     public string GenerateRefreshToken()
     {
-        var randomNumber = new byte[32];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(randomNumber);
-        return Convert.ToBase64String(randomNumber);
+        return Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+    }
+
+    public string HashToken(string token)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(token));
+        return Convert.ToHexString(hash);
     }
 }

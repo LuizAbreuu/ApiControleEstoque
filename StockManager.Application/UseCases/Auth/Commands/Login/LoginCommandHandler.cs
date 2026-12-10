@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using StockManager.Application.Common;
 using StockManager.Application.DTOs.Auth;
 using StockManager.Application.Interfaces;
-using StockManager.Domain.Entities;
 using StockManager.Domain.Interfaces;
 using StockManager.Domain.Interfaces.Repositories;
 
@@ -11,6 +10,8 @@ namespace StockManager.Application.UseCases.Auth.Commands.Login;
 
 public class LoginCommandHandler : IRequestHandler<LoginCommand, Result<AuthResponseDto>>
 {
+    private const string InvalidCredentialsMessage = "E-mail ou senha inválidos.";
+
     private readonly IUserRepository _userRepository;
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IUnitOfWork _unitOfWork;
@@ -36,40 +37,18 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, Result<AuthResp
 
     public async Task<Result<AuthResponseDto>> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email);
-        if (user == null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
+        var user = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
+
+        // Mesma mensagem para usuário inexistente, inativo ou senha errada: não revela quais e-mails existem.
+        if (user == null || !user.Active || !_passwordHasher.Verify(request.Password, user.PasswordHash))
         {
-            return Result<AuthResponseDto>.Failure("E-mail ou senha inválidos.", "UNAUTHORIZED");
+            return Result<AuthResponseDto>.Failure(InvalidCredentialsMessage, "UNAUTHORIZED");
         }
 
-        var accessToken = _tokenService.GenerateAccessToken(user);
-        var refreshTokenStr = _tokenService.GenerateRefreshToken();
-        var expiresInMinutes = int.Parse(_configuration["Jwt:ExpirationInMinutes"] ?? "60");
-        var refreshTokenExpirationDays = int.Parse(_configuration["Jwt:RefreshTokenExpirationInDays"] ?? "7");
+        var response = await AuthResponseFactory.IssueTokensAsync(
+            user, _tokenService, _refreshTokenRepository, _configuration, cancellationToken);
 
-        var refreshToken = new StockManager.Domain.Entities.RefreshToken
-        {
-            Token = refreshTokenStr,
-            UserId = user.Id,
-            ExpiresAt = DateTime.UtcNow.AddDays(refreshTokenExpirationDays)
-        };
-
-        await _refreshTokenRepository.AddAsync(refreshToken);
-        await _unitOfWork.CommitAsync();
-
-        var response = new AuthResponseDto
-        {
-            AccessToken = accessToken,
-            RefreshToken = refreshTokenStr,
-            ExpiresIn = expiresInMinutes * 60,
-            User = new UserDto
-            {
-                Id = user.Id,
-                Name = user.Name,
-                Email = user.Email,
-                Role = user.Role.ToString()
-            }
-        };
+        await _unitOfWork.CommitAsync(cancellationToken);
 
         return Result<AuthResponseDto>.Success(response);
     }

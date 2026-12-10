@@ -1,6 +1,5 @@
 using MediatR;
 using StockManager.Application.Common;
-using StockManager.Application.DTOs;
 using StockManager.Application.DTOs.Products;
 using StockManager.Domain.Interfaces.Repositories;
 using StockManager.Domain.Models;
@@ -11,59 +10,33 @@ public class GetAllProductsQueryHandler : IRequestHandler<GetAllProductsQuery, R
 {
     private readonly IProductRepository _productRepository;
     private readonly IProductBatchRepository _productBatchRepository;
-    private readonly ICategoryRepository _categoryRepository;
 
     public GetAllProductsQueryHandler(
         IProductRepository productRepository,
-        IProductBatchRepository productBatchRepository,
-        ICategoryRepository categoryRepository)
+        IProductBatchRepository productBatchRepository)
     {
         _productRepository = productRepository;
         _productBatchRepository = productBatchRepository;
-        _categoryRepository = categoryRepository;
     }
 
     public async Task<Result<PagedResult<ProductDto>>> Handle(GetAllProductsQuery request, CancellationToken cancellationToken)
     {
-        var products = await _productRepository.GetAllAsync(cancellationToken);
-        var categories = (await _categoryRepository.GetAllAsync(cancellationToken))
-            .ToDictionary(x => x.Id, x => x.Name);
-        
-        var totalCount = products.Count();
-        
-        var pagedProducts = products
-            .Skip((request.Query.PageNumber - 1) * request.Query.PageSize)
-            .Take(request.Query.PageSize)
-            .ToList();
+        // Paginação feita no banco + estoque calculado em uma única consulta agrupada
+        // (antes: todos os produtos em memória e uma consulta de lotes por produto).
+        var page = await _productRepository.GetPagedAsync(request.Query.PageNumber, request.Query.PageSize, cancellationToken);
+        var products = page.Data.ToList();
 
-        var dtos = new List<ProductDto>();
-        foreach(var product in pagedProducts)
-        {
-            var batches = await _productBatchRepository.GetByProductIdAsync(product.Id, cancellationToken);
-            var currentStock = batches.Sum(x => x.Quantity);
-
-            dtos.Add(new ProductDto
-            {
-                Id = product.Id,
-                Name = product.Name,
-                Description = product.Description,
-                Price = product.Price,
-                Sku = product.Sku,
-                Barcode = product.Barcode,
-                MinimumStock = product.MinimumStock,
-                UnitMeasure = product.UnitMeasure.ToString(),
-                CategoryId = product.CategoryId,
-                CategoryName = categories.GetValueOrDefault(product.CategoryId, string.Empty),
-                CurrentStock = currentStock
-            });
-        }
+        var stockByProduct = await _productBatchRepository.GetStockByProductIdsAsync(
+            products.Select(x => x.Id), cancellationToken);
 
         var result = new PagedResult<ProductDto>
         {
-            Data = dtos,
-            TotalCount = totalCount,
-            PageNumber = request.Query.PageNumber,
-            PageSize = request.Query.PageSize
+            Data = products
+                .Select(p => ProductMapper.ToDto(p, p.Category?.Name ?? string.Empty, stockByProduct.GetValueOrDefault(p.Id)))
+                .ToList(),
+            TotalCount = page.TotalCount,
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize
         };
 
         return Result<PagedResult<ProductDto>>.Success(result);

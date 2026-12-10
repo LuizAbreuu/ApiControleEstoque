@@ -16,7 +16,9 @@ export const userService = {
   },
 
   async updateUser(id: string, data: UserFormData): Promise<User> {
-    const response = await api.put<User>(`/users/${id}`, data);
+    // Senha vazia não é enviada: a API mantém a senha atual.
+    const payload = { ...data, password: data.password ? data.password : undefined };
+    const response = await api.put<User>(`/users/${id}`, payload);
     return response.data;
   },
 };

@@ -28,16 +28,32 @@ public class StockEntryCommandHandler : IRequestHandler<StockEntryCommand, Resul
 
     public async Task<Result> Handle(StockEntryCommand request, CancellationToken cancellationToken)
     {
-        var product = await _productRepository.GetByIdAsync(request.Dto.ProductId);
-        if (product == null)
+        if (request.UserId == Guid.Empty)
+            return Result.Failure("Usuário não identificado.", "UNAUTHORIZED");
+
+        var product = await _productRepository.GetByIdAsync(request.Dto.ProductId, cancellationToken);
+        if (product == null || !product.Active)
             return Result.Failure("Produto não encontrado.", "NOT_FOUND");
 
-        var existingBatches = await _productBatchRepository.GetByProductIdAsync(request.Dto.ProductId);
-        var batch = existingBatches.FirstOrDefault(x => x.BatchNumber == request.Dto.BatchNumber);
+        var batchNumber = request.Dto.BatchNumber.Trim();
+        var expirationDate = request.Dto.ExpirationDate.Date;
+
+        var existingBatches = await _productBatchRepository.GetByProductIdAsync(request.Dto.ProductId, cancellationToken);
+        var batch = existingBatches.FirstOrDefault(x => x.BatchNumber == batchNumber);
 
         if (batch != null)
         {
+            // Um mesmo lote não pode ter duas validades diferentes.
+            if (batch.ExpirationDate.Date != expirationDate)
+            {
+                return Result.Failure(
+                    $"O lote '{batchNumber}' já existe com validade {batch.ExpirationDate:dd/MM/yyyy}. Use outro número de lote ou a mesma validade.",
+                    "BATCH_EXPIRATION_MISMATCH");
+            }
+
             batch.Quantity += request.Dto.Quantity;
+            batch.UpdatedAt = DateTime.UtcNow;
+            batch.UpdatedBy = request.UserId;
             _productBatchRepository.Update(batch);
         }
         else
@@ -45,30 +61,26 @@ public class StockEntryCommandHandler : IRequestHandler<StockEntryCommand, Resul
             batch = new ProductBatch
             {
                 ProductId = request.Dto.ProductId,
-                BatchNumber = request.Dto.BatchNumber,
+                BatchNumber = batchNumber,
                 Quantity = request.Dto.Quantity,
-                ExpirationDate = request.Dto.ExpirationDate.Date,
-                EntryDate = DateTime.UtcNow
+                ExpirationDate = expirationDate,
+                EntryDate = DateTime.UtcNow,
+                CreatedBy = request.UserId
             };
-            await _productBatchRepository.AddAsync(batch);
+            await _productBatchRepository.AddAsync(batch, cancellationToken);
         }
 
-        var movement = new StockMovement
+        await _stockMovementRepository.AddAsync(new StockMovement
         {
             ProductBatchId = batch.Id,
             Type = MovementType.Entry,
             Quantity = request.Dto.Quantity,
             UserId = request.UserId,
-            Observation = request.Dto.Observation
-        };
-        
-        if (batch.Id == Guid.Empty) 
-        {
-            movement.ProductBatch = batch;
-        }
+            CreatedBy = request.UserId,
+            Observation = request.Dto.Observation ?? string.Empty
+        }, cancellationToken);
 
-        await _stockMovementRepository.AddAsync(movement);
-        await _unitOfWork.CommitAsync();
+        await _unitOfWork.CommitAsync(cancellationToken);
 
         return Result.Success();
     }

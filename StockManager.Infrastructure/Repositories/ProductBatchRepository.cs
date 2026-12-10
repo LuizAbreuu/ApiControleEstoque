@@ -18,9 +18,25 @@ public class ProductBatchRepository : BaseRepository<ProductBatch>, IProductBatc
 
     public async Task<IEnumerable<ProductBatch>> GetAvailableBatchesByProductIdAsync(Guid productId, CancellationToken cancellationToken = default)
     {
-        return await DbSet.Where(x => x.ProductId == productId && x.Quantity > 0 && x.ExpirationDate.Date >= DateTime.UtcNow.Date)
-            .OrderBy(x => x.ExpirationDate) // FIFO: Lote mais próximo do vencimento
-            .ThenBy(x => x.EntryDate) // Lote mais antigo
+        var today = DateTime.UtcNow.Date;
+
+        return await DbSet.Where(x => x.ProductId == productId && x.Quantity > 0 && x.ExpirationDate >= today)
+            .OrderBy(x => x.ExpirationDate) // FEFO: lote mais próximo do vencimento sai primeiro
+            .ThenBy(x => x.EntryDate)       // Em empate, o lote mais antigo
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Dictionary<Guid, int>> GetStockByProductIdsAsync(IEnumerable<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        var ids = productIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return new Dictionary<Guid, int>();
+
+        return await DbSet
+            .AsNoTracking()
+            .Where(x => ids.Contains(x.ProductId))
+            .GroupBy(x => x.ProductId)
+            .Select(g => new { ProductId = g.Key, Total = g.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Total, cancellationToken);
     }
 }

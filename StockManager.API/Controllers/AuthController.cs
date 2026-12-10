@@ -6,9 +6,8 @@ using StockManager.Application.UseCases.Auth.Commands.RefreshToken;
 
 namespace StockManager.API.Controllers;
 
-[ApiController]
 [Route("api/[controller]")]
-public class AuthController : ControllerBase
+public class AuthController : ApiControllerBase
 {
     private readonly IMediator _mediator;
 
@@ -18,24 +17,16 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
+    public async Task<IActionResult> Login([FromBody] LoginRequestDto request, CancellationToken cancellationToken)
     {
-        var result = await _mediator.Send(new LoginCommand(request.Email, request.Password));
-        if (!result.IsSuccess)
-        {
-            return BadRequest(new { Error = result.Error, Code = result.ErrorCode });
-        }
-        return Ok(result.Value);
+        var result = await _mediator.Send(new LoginCommand(request.Email, request.Password), cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result);
     }
 
     [HttpPost("refresh-token")]
-    public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestDto request)
+    public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequestDto request, CancellationToken cancellationToken)
     {
-        var result = await _mediator.Send(new RefreshTokenCommand(request.RefreshToken));
-        if (!result.IsSuccess)
-        {
-            return BadRequest(new { Error = result.Error, Code = result.ErrorCode });
-        }
-        return Ok(result.Value);
+        var result = await _mediator.Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : Failure(result);
     }
 }
