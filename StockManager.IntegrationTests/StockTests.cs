@@ -99,12 +99,12 @@ public class StockTests : ApiTestBase
         batchB.Quantity -= 6;
         var secondWrite = () => new UnitOfWork(contextB).CommitAsync();
 
-        await secondWrite.Should().ThrowAsync<ConflictException>();
+        await secondWrite.Should().ThrowAsync<ConcurrencyConflictException>();
         (await GetCurrentStockAsync(client, product.Id)).Should().Be(4);
     }
 
     [Fact]
-    public async Task Saidas_em_paralelo_nunca_deixam_o_estoque_negativo()
+    public async Task Saidas_em_paralelo_consomem_todo_o_estoque_sem_409_e_sem_ficar_negativo()
     {
         const int initialStock = 10;
         const int parallelRequests = 20;
@@ -117,20 +117,18 @@ public class StockTests : ApiTestBase
             client.PostAsJsonAsync("/api/stock/output", new StockOutputDto { ProductId = product.Id, Quantity = 1 })));
 
         var statuses = responses.Select(r => r.StatusCode).ToList();
-        statuses.Should().OnlyContain(s => s == HttpStatusCode.OK || s == HttpStatusCode.Conflict || s == HttpStatusCode.BadRequest,
-            "cada saída ou é aplicada, ou perde a corrida (409), ou encontra estoque insuficiente (400)");
-
         _output.WriteLine(string.Join(", ", statuses.GroupBy(s => s).Select(g => $"{(int)g.Key}: {g.Count()}")));
 
-        var succeeded = statuses.Count(s => s == HttpStatusCode.OK);
-        succeeded.Should().BeLessThanOrEqualTo(initialStock);
+        // Com o retry, quem perde a corrida tenta de novo: as 10 primeiras saídas são aplicadas
+        // e as demais recebem "estoque insuficiente", em vez de 409 com saldo disponível.
+        statuses.Count(s => s == HttpStatusCode.OK).Should().Be(initialStock);
+        statuses.Count(s => s == HttpStatusCode.BadRequest).Should().Be(parallelRequests - initialStock);
 
-        // Invariante principal: o estoque final bate exatamente com as saídas aceitas.
-        (await GetCurrentStockAsync(client, product.Id)).Should().Be(initialStock - succeeded);
+        (await GetCurrentStockAsync(client, product.Id)).Should().Be(0);
 
         await using var scope = Factory.CreateDbScope(out var context);
         var outputMovements = await context.StockMovements.CountAsync(m =>
             m.Type == MovementType.Output && m.ProductBatch!.ProductId == product.Id);
-        outputMovements.Should().Be(succeeded);
+        outputMovements.Should().Be(initialStock, "cada saída aplicada gera exatamente uma movimentação");
     }
 }
