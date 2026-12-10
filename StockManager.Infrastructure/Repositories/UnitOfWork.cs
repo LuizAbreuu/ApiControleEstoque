@@ -27,7 +27,7 @@ public class UnitOfWork : IUnitOfWork
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            throw new ConflictException(
+            throw new ConcurrencyConflictException(
                 "Os dados foram alterados por outra operação ao mesmo tempo. Recarregue e tente novamente.", ex);
         }
         catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: UniqueIndexViolation or UniqueConstraintViolation })
@@ -35,4 +35,6 @@ public class UnitOfWork : IUnitOfWork
             throw new ConflictException("Já existe um registro com os mesmos dados únicos.", ex);
         }
     }
+
+    public void DiscardChanges() => _dbContext.ChangeTracker.Clear();
 }

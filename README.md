@@ -177,7 +177,7 @@ São dois projetos de teste:
 | Projeto | O que cobre | Precisa de Docker? |
 |---|---|---|
 | `StockManager.Tests` (unitários) | Regras de estoque (FEFO, saldo insuficiente, lotes), autenticação, usuários e validações, com repositórios simulados (Moq) | Não |
-| `StockManager.IntegrationTests` | A API completa (HTTP, JWT, EF Core) contra um **SQL Server real** criado pelo Testcontainers: migrations, índices únicos, soft delete, refresh token, permissões, FEFO e **concorrência** (RowVersion / 409) | Sim (Docker Desktop aberto) |
+| `StockManager.IntegrationTests` | A API completa (HTTP, JWT, EF Core) contra um **SQL Server real** criado pelo Testcontainers: migrations, índices únicos, soft delete, refresh token, permissões, FEFO e **concorrência** (RowVersion + retry automático nas saídas) | Sim (Docker Desktop aberto) |
 
 ```powershell
 dotnet test                                   # todos
